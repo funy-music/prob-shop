@@ -103,7 +103,6 @@ function renderSaleEventUI() {
       }
       banner.innerHTML = `
         <span>🔥 <strong>${saleEvent.title || "Event Sale"}</strong>: Giảm ngay <strong>${activePct}%</strong> toàn bộ sản phẩm!</span>
-        <span>Giá đã tự động áp dụng</span>
       `;
     } else if (banner) {
       banner.remove();
