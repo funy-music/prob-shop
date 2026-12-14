@@ -8,7 +8,6 @@ const CONFIG = {
   DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/1581851217070661784/OSYKDY8ap07CVw-Vn1IH0lbSzjcBYrJ8xPDg9YFvvEeH0oqQIZ2upa8lGmnqrkmJjlLM"
 };
 
-// Khởi tạo Supabase Client
 const supabaseClient = window.supabase.createClient(
   CONFIG.SUPABASE_URL,
   CONFIG.SUPABASE_ANON_KEY
@@ -20,8 +19,19 @@ const supabaseClient = window.supabase.createClient(
 let products = [];
 let cart = JSON.parse(localStorage.getItem("prob_shop_cart")) || [];
 let currentEditingProduct = null;
+let saleEvent = {
+  id: 1,
+  title: "Prob Shop Sale",
+  discount_percent: 0,
+  is_active: false
+};
 
 const formatVND = (amount) => Number(amount).toLocaleString("vi-VN") + "đ";
+
+const getActiveSalePercent = () => {
+  if (!saleEvent.is_active) return 0;
+  return Math.min(99, Math.max(0, Number(saleEvent.discount_percent) || 0));
+};
 
 const getFinalPrice = (price, salePercent) => {
   const pct = Math.min(99, Math.max(0, Number(salePercent) || 0));
@@ -37,7 +47,114 @@ function showToast(message) {
 }
 
 // ==========================================
-// 3. LẤY & HIỂN THỊ SẢN PHẨM TỪ SUPABASE
+// 3. EVENT SALE TOÀN SHOP
+// ==========================================
+async function fetchSaleEvent() {
+  const { data, error } = await supabaseClient
+    .from("sale_events")
+    .select("*")
+    .eq("id", 1)
+    .single();
+
+  if (!error && data) {
+    saleEvent = data;
+  }
+  renderSaleEventUI();
+}
+
+function renderSaleEventUI() {
+  const statusEl = document.getElementById("sale-event-status");
+  const titleInput = document.getElementById("event-title");
+  const percentInput = document.getElementById("event-percent");
+  const toggleBtn = document.getElementById("btn-toggle-sale-event");
+
+  if (titleInput && document.activeElement !== titleInput) {
+    titleInput.value = saleEvent.title || "";
+  }
+  if (percentInput && document.activeElement !== percentInput) {
+    percentInput.value = Number(saleEvent.discount_percent) > 0 ? saleEvent.discount_percent : "";
+  }
+
+  const activePct = getActiveSalePercent();
+
+  if (statusEl && toggleBtn) {
+    if (activePct > 0) {
+      statusEl.textContent = `Đang bật (-${activePct}%)`;
+      statusEl.className = "sale-badge on";
+      toggleBtn.textContent = "Tắt Event Sale";
+      toggleBtn.className = "btn btn-outline";
+    } else {
+      statusEl.textContent = "Đang tắt";
+      statusEl.className = "sale-badge off";
+      toggleBtn.textContent = "Bật Event Sale";
+      toggleBtn.className = "btn btn-primary";
+    }
+  }
+
+  const mainEl = document.querySelector("main.container");
+  if (mainEl) {
+    let banner = document.getElementById("sale-event-banner");
+    if (activePct > 0) {
+      if (!banner) {
+        banner = document.createElement("div");
+        banner.id = "sale-event-banner";
+        banner.className = "sale-banner";
+        mainEl.prepend(banner);
+      }
+      banner.innerHTML = `
+        <span>🔥 <strong>${saleEvent.title || "Event Sale"}</strong>: Giảm ngay <strong>${activePct}%</strong> toàn bộ sản phẩm!</span>
+        <span>Giá đã tự động áp dụng</span>
+      `;
+    } else if (banner) {
+      banner.remove();
+    }
+  }
+}
+
+async function toggleSaleEvent() {
+  const titleInput = document.getElementById("event-title");
+  const percentInput = document.getElementById("event-percent");
+  const nextActive = !saleEvent.is_active;
+
+  const title = (titleInput?.value || "").trim() || "Prob Shop Sale";
+  const pct = Math.min(99, Math.max(0, Number(percentInput?.value) || 0));
+
+  if (nextActive && pct <= 0) {
+    showToast("Nhập số % giảm giá (1 - 99) trước khi bật event!");
+    return;
+  }
+
+  const nextState = {
+    id: 1,
+    title,
+    discount_percent: nextActive ? pct : 0,
+    is_active: nextActive,
+    updated_at: new Date().toISOString()
+  };
+
+  const { error } = await supabaseClient
+    .from("sale_events")
+    .upsert(nextState, { onConflict: "id" });
+
+  if (error) {
+    console.error("Lỗi lưu Event Sale:", error);
+    showToast("Không lưu được Event Sale! Kiểm tra bảng sale_events trên Supabase.");
+    return;
+  }
+
+  saleEvent = nextState;
+  renderSaleEventUI();
+  renderProducts(products);
+  renderAdminProducts();
+  showToast(
+    nextActive
+      ? `Đã bật "${title}" giảm ${pct}% cho toàn bộ sản phẩm!`
+      : "Đã tắt Event Sale, tất cả sản phẩm trở về giá gốc!"
+  );
+}
+
+// ==========================================
+// 4. LẤY & HIỂN THỊ SẢN PHẨM TỪ SUPABASE
 // ==========================================
 async function fetchProducts() {
   const grid = document.getElementById("product-grid");
@@ -64,10 +181,12 @@ function renderProducts(list) {
     return;
   }
 
+  const salePct = getActiveSalePercent();
+
   grid.innerHTML = list
     .map((p) => {
-      const hasSale = Number(p.sale_percent) > 0;
-      const finalPrice = getFinalPrice(p.price, p.sale_percent);
+      const hasSale = salePct > 0;
+      const finalPrice = getFinalPrice(p.price, salePct);
 
       return `
         <article class="product-card">
@@ -94,7 +213,7 @@ function renderProducts(list) {
 }
 
 // ==========================================
-// 4. ADMIN PANEL: UPLOAD ẢNH, THÊM, SỬA, SALE, XÓA
+// 5. ADMIN PANEL: UPLOAD ẢNH, THÊM, SỬA, XÓA
 // ==========================================
 function renderAdminProducts() {
   const listEl = document.getElementById("admin-product-list");
@@ -105,10 +224,12 @@ function renderAdminProducts() {
     return;
   }
 
+  const salePct = getActiveSalePercent();
+
   listEl.innerHTML = products
     .map((p) => {
-      const hasSale = Number(p.sale_percent) > 0;
-      const finalPrice = getFinalPrice(p.price, p.sale_percent);
+      const hasSale = salePct > 0;
+      const finalPrice = getFinalPrice(p.price, salePct);
 
       return `
         <div class="admin-item">
@@ -118,13 +239,13 @@ function renderAdminProducts() {
             <span>
               ${
                 hasSale
-                  ? `${formatVND(finalPrice)} <span class="admin-sale-tag">-${p.sale_percent}%</span>`
+                  ? `${formatVND(finalPrice)} <span class="admin-sale-tag">-${salePct}%</span>`
                   : formatVND(p.price)
               }
             </span>
           </div>
           <div class="admin-item-actions">
-            <button type="button" class="btn btn-sm btn-edit" onclick="startEditProduct(${p.id})">Sửa / Sale</button>
+            <button type="button" class="btn btn-sm btn-edit" onclick="startEditProduct(${p.id})">Sửa</button>
             <button type="button" class="btn btn-sm btn-delete" onclick="deleteProduct(${p.id})">Xóa</button>
           </div>
         </div>
@@ -155,17 +276,11 @@ window.startEditProduct = function (id) {
   if (!prod) return;
 
   currentEditingProduct = prod;
-  document.getElementById("form-mode-title").textContent = `✏️ Sửa / Sale: ${prod.title}`;
+  document.getElementById("form-mode-title").textContent = `✏️ Sửa: ${prod.title}`;
   document.getElementById("edit-prod-id").value = prod.id;
   document.getElementById("prod-title").value = prod.title;
   document.getElementById("prod-desc").value = prod.description || "";
   document.getElementById("prod-price").value = prod.price;
-
-  const saleInput = document.getElementById("prod-sale");
-  if (saleInput) {
-    saleInput.value = Number(prod.sale_percent) > 0 ? prod.sale_percent : "";
-  }
-
   document.getElementById("prod-file").value = "";
 
   const preview = document.getElementById("img-preview");
@@ -208,7 +323,7 @@ window.deleteProduct = async function (id) {
 };
 
 // ==========================================
-// 5. LOGIC GIỎ HÀNG
+// 6. LOGIC GIỎ HÀNG
 // ==========================================
 function saveCart() {
   localStorage.setItem("prob_shop_cart", JSON.stringify(cart));
@@ -219,7 +334,7 @@ window.addToCart = function (productId) {
   const product = products.find((p) => p.id === productId);
   if (!product) return;
 
-  const unitPrice = getFinalPrice(product.price, product.sale_percent);
+  const unitPrice = getFinalPrice(product.price, getActiveSalePercent());
   const existing = cart.find((item) => item.id === productId);
   if (existing) {
     existing.qty += 1;
@@ -281,7 +396,7 @@ function updateCartUI() {
 }
 
 // ==========================================
-// 6. GỬI HÓA ĐƠN VỀ DISCORD WEBHOOK
+// 7. GỬI HÓA ĐƠN VỀ DISCORD WEBHOOK
 // ==========================================
 async function sendOrderToDiscord(orderData) {
   if (!CONFIG.DISCORD_WEBHOOK_URL || CONFIG.DISCORD_WEBHOOK_URL.includes("YOUR_WEBHOOK")) {
@@ -322,13 +437,13 @@ async function sendOrderToDiscord(orderData) {
 }
 
 // ==========================================
-// 7. SỰ KIỆN DOM & HOTKEY CTRL + SHIFT + U
+// 8. SỰ KIỆN DOM & HOTKEY CTRL + SHIFT + U
 // ==========================================
-document.addEventListener("DOMContentLoaded", () => {
-  fetchProducts();
+document.addEventListener("DOMContentLoaded", async () => {
+  await fetchSaleEvent();
+  await fetchProducts();
   updateCartUI();
 
-  // Hotkey Ctrl + Shift + U mở/đóng Admin Panel
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "u") {
       e.preventDefault();
@@ -336,7 +451,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Đóng modal bằng nút có [data-close] hoặc bấm ra ngoài nền tối
   document.addEventListener("click", (e) => {
     const closeTrigger = e.target.closest("[data-close]");
     if (closeTrigger) {
@@ -351,7 +465,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Xem trước ảnh ngay khi chọn file từ máy
+  const toggleSaleBtn = document.getElementById("btn-toggle-sale-event");
+  if (toggleSaleBtn) {
+    toggleSaleBtn.addEventListener("click", toggleSaleEvent);
+  }
+
   document.getElementById("prod-file").addEventListener("change", (e) => {
     const file = e.target.files[0];
     const preview = document.getElementById("img-preview");
@@ -361,10 +479,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Hủy chế độ sửa
   document.getElementById("btn-cancel-edit").onclick = resetAdminForm;
 
-  // Submit Form Thêm / Sửa sản phẩm lên Supabase
   document.getElementById("product-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const saveBtn = document.getElementById("btn-save-product");
@@ -385,16 +501,10 @@ document.addEventListener("DOMContentLoaded", () => {
         imageUrl = await uploadImageToSupabase(file);
       }
 
-      const saleInput = document.getElementById("prod-sale");
-      const salePercent = saleInput
-        ? Math.min(99, Math.max(0, Number(saleInput.value) || 0))
-        : 0;
-
       const payload = {
         title: document.getElementById("prod-title").value.trim(),
         description: document.getElementById("prod-desc").value.trim(),
         price: Number(document.getElementById("prod-price").value),
-        sale_percent: salePercent,
         image_url: imageUrl
       };
 
@@ -404,7 +514,7 @@ document.addEventListener("DOMContentLoaded", () => {
           .update(payload)
           .eq("id", currentEditingProduct.id);
         if (error) throw error;
-        showToast(salePercent > 0 ? `Đã áp dụng giảm ${salePercent}%!` : "Đã cập nhật sản phẩm!");
+        showToast("Đã cập nhật sản phẩm!");
       } else {
         const { error } = await supabaseClient.from("products").insert([payload]);
         if (error) throw error;
@@ -415,14 +525,13 @@ document.addEventListener("DOMContentLoaded", () => {
       await fetchProducts();
     } catch (err) {
       console.error("Lỗi lưu sản phẩm:", err);
-      showToast("Lỗi khi lưu lên Supabase! Kiểm tra cột sale_percent & Storage Policy.");
+      showToast("Lỗi khi lưu lên Supabase! Kiểm tra Storage Policy.");
     } finally {
       saveBtn.disabled = false;
       saveBtn.textContent = currentEditingProduct ? "Cập nhật sản phẩm" : "Lưu sản phẩm";
     }
   });
 
-  // Tìm kiếm sản phẩm
   document.getElementById("search-input").addEventListener("input", (e) => {
     const keyword = e.target.value.toLowerCase().trim();
     const filtered = products.filter(
@@ -433,11 +542,9 @@ document.addEventListener("DOMContentLoaded", () => {
     renderProducts(filtered);
   });
 
-  // Mở giỏ hàng
   document.getElementById("btn-open-cart").onclick = () =>
     document.getElementById("cart-modal").classList.remove("hidden");
 
-  // Xử lý Form Chốt đơn
   document.getElementById("checkout-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (cart.length === 0) {

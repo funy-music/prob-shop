@@ -5,132 +5,158 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Prob Shop</title>
   <link rel="stylesheet" href="style.css" />
-  <!-- Thư viện Supabase JS -->
+  <!-- Supabase JS v2 CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
   <!-- Header -->
-  <header class="navbar">
-    <div class="container nav-content">
+  <header class="header">
+    <div class="container header-inner">
       <div class="brand">
-        <span class="logo">🛍️</span>
-        <div>
-          <h1>Prob Shop</h1>
-          <p>Đặt trước trên web - Gặp nhau nhận hàng</p>
-        </div>
+        <span class="brand-logo">🛍️</span>
+        <span class="brand-name">Prob Shop</span>
       </div>
 
-      <div class="nav-actions">
-        <button type="button" id="btn-open-cart" class="btn btn-primary">
-          Giỏ hàng (<span id="cart-count">0</span>)
+      <div class="search-box">
+        <input type="search" id="search-input" placeholder="Tìm sản phẩm..." autocomplete="off" />
+      </div>
+
+      <div class="header-actions">
+        <button type="button" id="btn-open-cart" class="btn btn-cart">
+          🛒 Giỏ hàng <span id="cart-count" class="badge">0</span>
         </button>
       </div>
     </div>
   </header>
 
   <!-- Main Content -->
-  <main class="container">
-    <div class="toolbar">
-      <input
-        type="text"
-        id="search-input"
-        placeholder="Tìm tên sản phẩm..."
-        autocomplete="off"
-      />
+  <main class="container main-content">
+    <div id="product-grid" class="product-grid">
+      <p class="loading-text">Đang tải sản phẩm...</p>
     </div>
-
-    <!-- Danh sách sản phẩm -->
-    <section id="product-grid" class="product-grid">
-      <p style="color: #64748b;">Đang tải sản phẩm...</p>
-    </section>
   </main>
 
-  <!-- Modal Giỏ hàng & Thanh toán -->
-  <div id="cart-modal" class="modal hidden">
-    <div class="modal-box">
+  <!-- Cart Modal -->
+  <div id="cart-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cart-modal-title">
+    <div class="modal-backdrop" data-close="cart-modal"></div>
+    <div class="modal-dialog modal-cart">
       <div class="modal-header">
-        <h2>🛒 Giỏ hàng của bạn</h2>
-        <button type="button" class="close-btn" data-close="cart-modal">&times;</button>
+        <h2 id="cart-modal-title">🛒 Giỏ hàng của bạn</h2>
+        <button type="button" class="btn-close" data-close="cart-modal" aria-label="Đóng">✕</button>
       </div>
 
-      <div id="cart-items" class="cart-items"></div>
+      <div class="modal-body">
+        <div id="cart-items" class="cart-items"></div>
 
-      <div class="cart-summary">
-        <span>Tổng cộng:</span>
-        <strong id="cart-total">0đ</strong>
+        <div class="cart-summary">
+          <span>Tổng cộng:</span>
+          <strong id="cart-total">0đ</strong>
+        </div>
+
+        <form id="checkout-form" class="checkout-form">
+          <div class="form-group">
+            <label for="buyer-name">Tên người đặt *</label>
+            <input type="text" id="buyer-name" required placeholder="Nhập tên của bạn" />
+          </div>
+
+          <div class="form-group">
+            <label for="buyer-note">Ghi chú (thời gian/địa điểm gặp)</label>
+            <textarea id="buyer-note" rows="2" placeholder="VD: Chiều mai gặp ở cổng trường..."></textarea>
+          </div>
+
+          <button type="submit" id="btn-submit-order" class="btn btn-primary btn-block">
+            🚀 Chốt Đơn &amp; Gửi Hóa Đơn
+          </button>
+        </form>
       </div>
-
-      <form id="checkout-form" class="form-group">
-        <h3>Thông tin người đặt</h3>
-        <input type="text" id="buyer-name" placeholder="Tên của m" required />
-        <textarea id="buyer-note" rows="2" placeholder="Ghi chú thêm (nếu có)..."></textarea>
-
-        <button type="submit" id="btn-submit-order" class="btn btn-primary btn-full">
-          🚀 Chốt Đơn & Gửi Hóa Đơn
-        </button>
-      </form>
     </div>
   </div>
 
-  <!-- Admin Panel (Mở bằng Ctrl + Shift + U) -->
-  <div id="admin-modal" class="modal hidden">
-    <div class="modal-box modal-lg">
+  <!-- Success Modal -->
+  <div id="success-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="success-modal-title">
+    <div class="modal-backdrop" data-close="success-modal"></div>
+    <div class="modal-dialog modal-sm">
       <div class="modal-header">
-        <h2>⚙️ Admin Panel - Quản Lý Prob Shop</h2>
-        <button type="button" class="close-btn" data-close="admin-modal">&times;</button>
+        <h2 id="success-modal-title">✅ Đặt hàng thành công</h2>
+        <button type="button" class="btn-close" data-close="success-modal" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="success-message"></p>
+        <button type="button" class="btn btn-primary btn-block" data-close="success-modal">Xong</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Modal (Ctrl + Shift + U) -->
+  <div id="admin-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+    <div class="modal-backdrop" data-close="admin-modal"></div>
+    <div class="modal-dialog modal-admin">
+      <div class="modal-header">
+        <h2 id="admin-modal-title">⚙️ Prob Shop Admin</h2>
+        <button type="button" class="btn-close" data-close="admin-modal" aria-label="Đóng">✕</button>
       </div>
 
-      <div class="admin-layout">
-        <!-- Cột trái: Form Thêm / Sửa sản phẩm -->
-        <form id="product-form" class="form-group admin-form">
-          <h3 id="form-mode-title">➕ Thêm sản phẩm mới</h3>
-          <input type="hidden" id="edit-prod-id" />
-
-          <label>Chọn ảnh từ máy / điện thoại:</label>
-          <input type="file" id="prod-file" accept="image/*" />
-          <img id="img-preview" class="img-preview hidden" alt="Xem trước ảnh" />
-
-          <label>Tiêu đề sản phẩm:</label>
-          <input type="text" id="prod-title" placeholder="VD: Bút gel bấm 0.5mm" required />
-
-          <label>Mô tả ngắn:</label>
-          <textarea id="prod-desc" rows="3" placeholder="Mô tả chi tiết tình trạng, màu sắc..." required></textarea>
-
-          <label>Giá bán (VNĐ):</label>
-                    <label>Giảm giá (% - để 0 hoặc trống nếu không sale):</label>
-          <input type="number" id="prod-sale" placeholder="VD: 20" min="0" max="99" step="1" />
-
-          <input type="number" id="prod-price" placeholder="VD: 15000" min="0" step="500" required />
-
-          <div class="form-actions">
-            <button type="submit" id="btn-save-product" class="btn btn-primary">Lưu sản phẩm</button>
-            <button type="button" id="btn-cancel-edit" class="btn btn-outline hidden">Hủy sửa</button>
+      <div class="modal-body">
+        <!-- Khu Event Sale toàn shop -->
+        <div class="sale-event-bar">
+          <div class="sale-event-info">
+            <strong>🔥 Event Sale Toàn Shop</strong>
+            <span id="sale-event-status" class="sale-badge off">Đang tắt</span>
           </div>
-        </form>
+          <div class="sale-event-controls">
+            <input type="text" id="event-title" placeholder="Tên event (VD: Flash Sale)" />
+            <input type="number" id="event-percent" placeholder="% giảm" min="1" max="99" step="1" />
+            <button type="button" id="btn-toggle-sale-event" class="btn btn-primary">Bật Event Sale</button>
+          </div>
+        </div>
 
-        <!-- Cột phải: Danh sách quản lý (Sửa / Xóa) -->
-        <div class="admin-list-section">
-          <h3>📦 Sản phẩm đang bán (<span id="admin-prod-count">0</span>)</h3>
-          <div id="admin-product-list" class="admin-product-list"></div>
+        <div class="admin-layout">
+          <!-- Form Thêm / Sửa sản phẩm (không có sale từng món) -->
+          <div class="admin-form-col">
+            <h3 id="form-mode-title">➕ Thêm sản phẩm mới</h3>
+            <form id="product-form" class="product-form">
+              <input type="hidden" id="edit-prod-id" />
+
+              <div class="form-group">
+                <label for="prod-title">Tên sản phẩm *</label>
+                <input type="text" id="prod-title" required placeholder="VD: Áo thun Prob" />
+              </div>
+
+              <div class="form-group">
+                <label for="prod-desc">Mô tả</label>
+                <textarea id="prod-desc" rows="2" placeholder="Mô tả ngắn gọn..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="prod-price">Giá gốc (VNĐ) *</label>
+                <input type="number" id="prod-price" required min="0" step="100" placeholder="VD: 50000" />
+              </div>
+
+              <div class="form-group">
+                <label for="prod-file">Ảnh sản phẩm *</label>
+                <input type="file" id="prod-file" accept="image/*" />
+                <img id="img-preview" class="img-preview hidden" alt="Xem trước ảnh" />
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" id="btn-save-product" class="btn btn-primary">Lưu sản phẩm</button>
+                <button type="button" id="btn-cancel-edit" class="btn btn-outline hidden">Hủy sửa</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Danh sách sản phẩm trong Admin -->
+          <div class="admin-list-col">
+            <h3>📦 Sản phẩm (<span id="admin-prod-count">0</span>)</h3>
+            <div id="admin-product-list" class="admin-product-list"></div>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Modal Thông báo đặt hàng thành công -->
-  <div id="success-modal" class="modal hidden">
-    <div class="modal-box success-box">
-      <div class="success-icon">🎉</div>
-      <h2>Đặt hàng thành công!</h2>
-      <p id="success-message" class="success-message"></p>
-      <button type="button" id="btn-close-success" class="btn btn-primary btn-full" data-close="success-modal">
-        OK, đã hiểu!
-      </button>
-    </div>
-  </div>
-
-  <!-- Toast thông báo -->
-  <div id="toast" class="toast hidden"></div>
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="app.js"></script>
 </body>
