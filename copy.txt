@@ -1,0 +1,5 @@
+url: https://hnvlqpwiahzfagfafbfb.supabase.co
+
+anon: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhudmxxcHdpYWh6ZmFnZmFmYmZiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxNjU5NjIsImV4cCI6MjExMjc0MTk2Mn0.FusFmij2flP0tyhSIh7_b35_RD-lv5HtT00LQlUrXuI
+
+webhook: https://discord.com/api/webhooks/1581851217070661784/OSYKDY8ap07CVw-Vn1IH0lbSzjcBYrJ8xPDg9YFvvEeH0oqQIZ2upa8lGmnqrkmJjlLM
