@@ -47,7 +47,31 @@ function showToast(message) {
 }
 
 // ==========================================
-// 3. EVENT SALE TOÀN SHOP
+// 3. GIAO DIỆN TỐI / SÁNG (DARK MODE)
+// ==========================================
+function applyTheme(isDark) {
+  document.body.classList.toggle("dark", isDark);
+  localStorage.setItem("prob_shop_dark_mode", isDark ? "1" : "0");
+
+  const themeBtn = document.getElementById("btn-toggle-theme");
+  if (themeBtn) {
+    themeBtn.textContent = isDark ? "☀️ Sáng" : "🌙 Tối";
+  }
+}
+
+function initTheme() {
+  const saved = localStorage.getItem("prob_shop_dark_mode");
+  if (saved === "1" || saved === "0") {
+    applyTheme(saved === "1");
+    return;
+  }
+  const prefersDark =
+    window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  applyTheme(prefersDark);
+}
+
+// ==========================================
+// 4. EVENT SALE TOÀN SHOP
 // ==========================================
 async function fetchSaleEvent() {
   const { data, error } = await supabaseClient
@@ -153,7 +177,7 @@ async function toggleSaleEvent() {
 }
 
 // ==========================================
-// 4. LẤY & HIỂN THỊ SẢN PHẨM TỪ SUPABASE
+// 5. LẤY & HIỂN THỊ SẢN PHẨM TỪ SUPABASE
 // ==========================================
 async function fetchProducts() {
   const grid = document.getElementById("product-grid");
@@ -169,6 +193,11 @@ async function fetchProducts() {
   }
 
   products = data || [];
+  cart = cart.filter((item) => {
+    const prod = products.find((p) => p.id === item.id);
+    return prod && !prod.out_of_stock;
+  });
+  saveCart();
   renderProducts(products);
   renderAdminProducts();
 }
@@ -176,7 +205,7 @@ async function fetchProducts() {
 function renderProducts(list) {
   const grid = document.getElementById("product-grid");
   if (list.length === 0) {
-    grid.innerHTML = `<p style="color: #64748b;">Chưa có sản phẩm nào trên kệ.</p>`;
+    grid.innerHTML = `<p style="color: var(--muted);">Chưa có sản phẩm nào trên kệ.</p>`;
     return;
   }
 
@@ -184,11 +213,12 @@ function renderProducts(list) {
 
   grid.innerHTML = list
     .map((p) => {
-      const hasSale = salePct > 0;
+      const isSoldOut = Boolean(p.out_of_stock);
+      const hasSale = !isSoldOut && salePct > 0;
       const finalPrice = getFinalPrice(p.price, salePct);
 
       return `
-        <article class="product-card">
+        <article class="product-card ${isSoldOut ? "is-sold-out" : ""}">
           <img src="${p.image_url || "https://placehold.co/400x300?text=Prob+Shop"}" alt="${p.title}" class="product-img" onerror="this.src='https://placehold.co/400x300?text=No+Image'" />
           <div class="product-body">
             <h3 class="product-title">${p.title}</h3>
@@ -202,7 +232,11 @@ function renderProducts(list) {
                     : `<span class="product-price">${formatVND(p.price)}</span>`
                 }
               </div>
-              <button type="button" class="btn btn-primary" onclick="addToCart(${p.id})">+ Thêm</button>
+              ${
+                isSoldOut
+                  ? `<span class="sold-out-label">Đã hết hàng</span>`
+                  : `<button type="button" class="btn btn-primary" onclick="addToCart(${p.id})">+ Thêm</button>`
+              }
             </div>
           </div>
         </article>
@@ -212,14 +246,14 @@ function renderProducts(list) {
 }
 
 // ==========================================
-// 5. ADMIN PANEL: UPLOAD ẢNH, THÊM, SỬA, XÓA
+// 6. ADMIN PANEL: UPLOAD ẢNH, THÊM, SỬA, XÓA
 // ==========================================
 function renderAdminProducts() {
   const listEl = document.getElementById("admin-product-list");
   document.getElementById("admin-prod-count").textContent = products.length;
 
   if (products.length === 0) {
-    listEl.innerHTML = `<p style="color:#64748b; font-size:0.9rem;">Chưa có sản phẩm nào.</p>`;
+    listEl.innerHTML = `<p style="color: var(--muted); font-size:0.9rem;">Chưa có sản phẩm nào.</p>`;
     return;
   }
 
@@ -227,7 +261,8 @@ function renderAdminProducts() {
 
   listEl.innerHTML = products
     .map((p) => {
-      const hasSale = salePct > 0;
+      const isSoldOut = Boolean(p.out_of_stock);
+      const hasSale = !isSoldOut && salePct > 0;
       const finalPrice = getFinalPrice(p.price, salePct);
 
       return `
@@ -241,6 +276,7 @@ function renderAdminProducts() {
                   ? `${formatVND(finalPrice)} <span class="admin-sale-tag">-${salePct}%</span>`
                   : formatVND(p.price)
               }
+              ${isSoldOut ? `<span class="admin-stock-tag">Đã hết hàng</span>` : ""}
             </span>
           </div>
           <div class="admin-item-actions">
@@ -280,6 +316,7 @@ window.startEditProduct = function (id) {
   document.getElementById("prod-title").value = prod.title;
   document.getElementById("prod-desc").value = prod.description || "";
   document.getElementById("prod-price").value = prod.price;
+  document.getElementById("prod-out-of-stock").checked = Boolean(prod.out_of_stock);
   document.getElementById("prod-file").value = "";
 
   const preview = document.getElementById("img-preview");
@@ -298,6 +335,7 @@ function resetAdminForm() {
   currentEditingProduct = null;
   document.getElementById("product-form").reset();
   document.getElementById("edit-prod-id").value = "";
+  document.getElementById("prod-out-of-stock").checked = false;
   document.getElementById("form-mode-title").textContent = "➕ Thêm sản phẩm mới";
   document.getElementById("btn-save-product").textContent = "Lưu sản phẩm";
   document.getElementById("btn-cancel-edit").classList.add("hidden");
@@ -322,7 +360,7 @@ window.deleteProduct = async function (id) {
 };
 
 // ==========================================
-// 6. LOGIC GIỎ HÀNG
+// 7. LOGIC GIỎ HÀNG
 // ==========================================
 function saveCart() {
   localStorage.setItem("prob_shop_cart", JSON.stringify(cart));
@@ -332,6 +370,11 @@ function saveCart() {
 window.addToCart = function (productId) {
   const product = products.find((p) => p.id === productId);
   if (!product) return;
+
+  if (product.out_of_stock) {
+    showToast("Sản phẩm này đã hết hàng!");
+    return;
+  }
 
   const unitPrice = getFinalPrice(product.price, getActiveSalePercent());
   const existing = cart.find((item) => item.id === productId);
@@ -365,7 +408,7 @@ function updateCartUI() {
   const cartTotalEl = document.getElementById("cart-total");
 
   if (cart.length === 0) {
-    cartItemsEl.innerHTML = `<p style="text-align:center; color:#64748b; padding: 20px 0;">Giỏ hàng đang trống.</p>`;
+    cartItemsEl.innerHTML = `<p style="text-align:center; color: var(--muted); padding: 20px 0;">Giỏ hàng đang trống.</p>`;
     cartTotalEl.textContent = "0đ";
     return;
   }
@@ -395,7 +438,7 @@ function updateCartUI() {
 }
 
 // ==========================================
-// 7. GỬI HÓA ĐƠN VỀ DISCORD WEBHOOK
+// 8. GỬI HÓA ĐƠN VỀ DISCORD WEBHOOK
 // ==========================================
 async function sendOrderToDiscord(orderData) {
   if (!CONFIG.DISCORD_WEBHOOK_URL || CONFIG.DISCORD_WEBHOOK_URL.includes("YOUR_WEBHOOK")) {
@@ -436,12 +479,20 @@ async function sendOrderToDiscord(orderData) {
 }
 
 // ==========================================
-// 8. SỰ KIỆN DOM & HOTKEY CTRL + SHIFT + U
+// 9. SỰ KIỆN DOM & HOTKEY CTRL + SHIFT + U
 // ==========================================
 document.addEventListener("DOMContentLoaded", async () => {
+  initTheme();
   await fetchSaleEvent();
   await fetchProducts();
   updateCartUI();
+
+  const themeBtn = document.getElementById("btn-toggle-theme");
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      applyTheme(!document.body.classList.contains("dark"));
+    });
+  }
 
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "u") {
@@ -504,6 +555,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         title: document.getElementById("prod-title").value.trim(),
         description: document.getElementById("prod-desc").value.trim(),
         price: Number(document.getElementById("prod-price").value),
+        out_of_stock: document.getElementById("prod-out-of-stock").checked,
         image_url: imageUrl
       };
 
@@ -524,7 +576,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       await fetchProducts();
     } catch (err) {
       console.error("Lỗi lưu sản phẩm:", err);
-      showToast("Lỗi khi lưu lên Supabase! Kiểm tra Storage Policy.");
+      showToast("Lỗi khi lưu lên Supabase! Kiểm tra cột out_of_stock & Storage Policy.");
     } finally {
       saveBtn.disabled = false;
       saveBtn.textContent = currentEditingProduct ? "Cập nhật sản phẩm" : "Lưu sản phẩm";

@@ -22,6 +22,9 @@
       </div>
 
       <div class="header-actions">
+        <button type="button" id="btn-toggle-theme" class="btn btn-theme" aria-label="Đổi giao diện tối sáng">
+          🌙 Tối
+        </button>
         <button type="button" id="btn-open-cart" class="btn btn-cart">
           🛒 Giỏ hàng <span id="cart-count" class="badge">0</span>
         </button>
@@ -111,7 +114,7 @@
         </div>
 
         <div class="admin-layout">
-          <!-- Form Thêm / Sửa sản phẩm (không có sale từng món) -->
+          <!-- Form Thêm / Sửa sản phẩm -->
           <div class="admin-form-col">
             <h3 id="form-mode-title">➕ Thêm sản phẩm mới</h3>
             <form id="product-form" class="product-form">
@@ -130,6 +133,13 @@
               <div class="form-group">
                 <label for="prod-price">Giá gốc (VNĐ) *</label>
                 <input type="number" id="prod-price" required min="0" step="100" placeholder="VD: 50000" />
+              </div>
+
+              <div class="form-group">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="prod-out-of-stock" />
+                  <span>Đã hết hàng</span>
+                </label>
               </div>
 
               <div class="form-group">
