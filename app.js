@@ -17,13 +17,13 @@ const supabaseClient = window.supabase.createClient(
 // 2. QUẢN LÝ TRẠNG THÁI (STATE)
 // ==========================================
 let products = [];
-let cart = JSON.parse(localStorage.getItem("prob_shop_cart")) || [];
+let cart = JSON.parse(localStorage.getItem("binh_an_shop_cart")) || [];
 let giftCodes = [];
 let appliedVoucher = null; // { code, discount_percent }
 let currentEditingProduct = null;
 let saleEvent = {
   id: 1,
-  title: "Prob Shop Sale",
+  title: "Binh An Shop Sale",
   discount_percent: 0,
   is_active: false
 };
@@ -67,7 +67,7 @@ function showToast(message) {
 // ==========================================
 function applyTheme(isDark) {
   document.body.classList.toggle("dark", isDark);
-  localStorage.setItem("prob_shop_dark_mode", isDark ? "1" : "0");
+  localStorage.setItem("binh_an_shop_dark_mode", isDark ? "1" : "0");
 
   const themeBtn = document.getElementById("btn-toggle-theme");
   if (themeBtn) {
@@ -76,7 +76,7 @@ function applyTheme(isDark) {
 }
 
 function initTheme() {
-  const saved = localStorage.getItem("prob_shop_dark_mode");
+  const saved = localStorage.getItem("binh_an_shop_dark_mode");
   if (saved === "1" || saved === "0") {
     applyTheme(saved === "1");
     return;
@@ -155,7 +155,7 @@ async function toggleSaleEvent() {
   const percentInput = document.getElementById("event-percent");
   const nextActive = !saleEvent.is_active;
 
-  const title = (titleInput?.value || "").trim() || "Prob Shop Sale";
+  const title = (titleInput?.value || "").trim() || "Binh An Shop Sale";
   const pct = Math.min(100, Math.max(0, Number(percentInput?.value) || 0));
 
   if (nextActive && pct <= 0) {
@@ -376,7 +376,7 @@ function renderProducts(list) {
 
       return `
         <article class="product-card ${isSoldOut ? "is-sold-out" : ""}">
-          <img src="${p.image_url || "https://placehold.co/400x300?text=Prob+Shop"}" alt="${p.title}" class="product-img" onerror="this.src='https://placehold.co/400x300?text=No+Image'" />
+          <img src="${p.image_url || "https://placehold.co/400x300?text=Binh+An+Shop"}" alt="${p.title}" class="product-img" onerror="this.src='https://placehold.co/400x300?text=No+Image'" />
           <div class="product-body">
             <h3 class="product-title">${p.title}</h3>
             <p class="product-desc">${p.description || ""}</p>
@@ -520,7 +520,7 @@ window.deleteProduct = async function (id) {
 // 8. LOGIC GIỎ HÀNG
 // ==========================================
 function saveCart() {
-  localStorage.setItem("prob_shop_cart", JSON.stringify(cart));
+  localStorage.setItem("binh_an_shop_cart", JSON.stringify(cart));
   updateCartUI();
 }
 
@@ -639,10 +639,10 @@ async function sendOrderToDiscord(orderData) {
   );
 
   const payload = {
-    username: "Prob Shop",
+    username: "Binh An Shop",
     embeds: [
       {
-        title: "Bạn có đơn hàng mới Từ Prob Shop",
+        title: "Bạn có đơn hàng mới Từ Binh An Shop",
         color: 2450411,
         fields,
         timestamp: new Date().toISOString()
@@ -804,7 +804,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       } else {
         const { error } = await supabaseClient.from("products").insert([payload]);
         if (error) throw error;
-        showToast("Đã đăng sản phẩm mới lên Prob Shop!");
+        showToast("Đã đăng sản phẩm mới lên Binh An Shop!");
       }
 
       resetAdminForm();
