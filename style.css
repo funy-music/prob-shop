@@ -8,9 +8,12 @@
   --primary: #2563eb;
   --primary-hover: #1d4ed8;
   --danger: #dc2626;
+  --success: #16a34a;
   --header-bg: rgba(255, 255, 255, 0.92);
   --sale-bar-bg: #fff7ed;
   --sale-bar-border: #fed7aa;
+  --voucher-bar-bg: #eff6ff;
+  --voucher-bar-border: #bfdbfe;
   --sale-tag-bg: #fee2e2;
   --radius: 12px;
   --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
@@ -26,9 +29,12 @@ body.dark {
   --primary: #3b82f6;
   --primary-hover: #2563eb;
   --danger: #f87171;
+  --success: #4ade80;
   --header-bg: rgba(17, 24, 39, 0.92);
   --sale-bar-bg: #271911;
   --sale-bar-border: #5c2d16;
+  --voucher-bar-bg: #11203a;
+  --voucher-bar-border: #1e3a8a;
   --sale-tag-bg: rgba(248, 113, 113, 0.18);
   --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
@@ -124,6 +130,7 @@ body {
   font-weight: 600;
   cursor: pointer;
   transition: 0.15s ease;
+  white-space: nowrap;
 }
 
 .btn:disabled {
@@ -308,7 +315,6 @@ textarea:focus {
   font-weight: 700;
 }
 
-/* Giá gốc gạch ngang & giá sale nằm dưới */
 .price-box {
   display: flex;
   flex-direction: column;
@@ -429,7 +435,7 @@ textarea:focus {
   padding: 18px;
 }
 
-/* Cart */
+/* Cart & Voucher */
 .cart-items {
   display: flex;
   flex-direction: column;
@@ -473,6 +479,38 @@ textarea:focus {
   cursor: pointer;
 }
 
+.voucher-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--voucher-bar-bg);
+  border: 1px solid var(--voucher-bar-border);
+  margin-bottom: 12px;
+}
+
+.voucher-row {
+  display: flex;
+  gap: 8px;
+}
+
+.voucher-row input {
+  text-transform: uppercase;
+}
+
+.voucher-message {
+  margin-top: 6px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.voucher-message.valid {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.voucher-message.invalid {
+  color: var(--danger);
+}
+
 .cart-summary {
   display: flex;
   align-items: center;
@@ -494,7 +532,7 @@ textarea:focus {
   margin-bottom: 4px;
 }
 
-/* Admin Event Sale Bar & Layout */
+/* Admin Event Sale & Gift Code */
 .sale-event-bar {
   display: flex;
   flex-wrap: wrap;
@@ -502,7 +540,7 @@ textarea:focus {
   justify-content: space-between;
   gap: 12px;
   padding: 14px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   border-radius: var(--radius);
   background: var(--sale-bar-bg);
   border: 1px solid var(--sale-bar-border);
@@ -544,6 +582,60 @@ textarea:focus {
 
 .sale-event-controls input[type="number"] {
   width: 90px;
+}
+
+.gift-code-panel {
+  padding: 14px;
+  margin-bottom: 16px;
+  border-radius: var(--radius);
+  background: var(--voucher-bar-bg);
+  border: 1px solid var(--voucher-bar-border);
+}
+
+.gift-code-header {
+  margin-bottom: 10px;
+}
+
+.gift-code-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.gift-code-form input[type="text"] {
+  flex: 1;
+  min-width: 160px;
+  text-transform: uppercase;
+}
+
+.gift-code-form input[type="number"] {
+  width: 100px;
+}
+
+.gift-code-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gift-code-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+}
+
+.gift-code-chip.disabled {
+  opacity: 0.55;
+}
+
+.gift-code-chip strong {
+  letter-spacing: 0.4px;
 }
 
 .admin-layout {

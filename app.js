@@ -18,6 +18,8 @@ const supabaseClient = window.supabase.createClient(
 // ==========================================
 let products = [];
 let cart = JSON.parse(localStorage.getItem("prob_shop_cart")) || [];
+let giftCodes = [];
+let appliedVoucher = null; // { code, discount_percent }
 let currentEditingProduct = null;
 let saleEvent = {
   id: 1,
@@ -26,17 +28,31 @@ let saleEvent = {
   is_active: false
 };
 
-const formatVND = (amount) => Number(amount).toLocaleString("vi-VN") + "đ";
+const formatPrice = (amount) => {
+  const num = Math.max(0, Math.round(Number(amount) || 0));
+  if (num <= 0) return "Free";
+  return num.toLocaleString("vi-VN") + "đ";
+};
 
 const getActiveSalePercent = () => {
   if (!saleEvent.is_active) return 0;
-  return Math.min(99, Math.max(0, Number(saleEvent.discount_percent) || 0));
+  return Math.min(100, Math.max(0, Number(saleEvent.discount_percent) || 0));
 };
 
-const getFinalPrice = (price, salePercent) => {
-  const pct = Math.min(99, Math.max(0, Number(salePercent) || 0));
-  if (pct <= 0) return Number(price);
-  return Math.round(Number(price) * (1 - pct / 100));
+const getEffectiveDiscountPercent = () => {
+  const eventPct = getActiveSalePercent();
+  const voucherPct = appliedVoucher
+    ? Math.min(100, Math.max(0, Number(appliedVoucher.discount_percent) || 0))
+    : 0;
+  return Math.max(eventPct, voucherPct);
+};
+
+const getFinalPrice = (price, discountPercent = getEffectiveDiscountPercent()) => {
+  const base = Math.max(0, Number(price) || 0);
+  const pct = Math.min(100, Math.max(0, Number(discountPercent) || 0));
+  if (pct >= 100) return 0;
+  if (pct <= 0) return base;
+  return Math.max(0, Math.round(base * (1 - pct / 100)));
 };
 
 function showToast(message) {
@@ -140,10 +156,10 @@ async function toggleSaleEvent() {
   const nextActive = !saleEvent.is_active;
 
   const title = (titleInput?.value || "").trim() || "Prob Shop Sale";
-  const pct = Math.min(99, Math.max(0, Number(percentInput?.value) || 0));
+  const pct = Math.min(100, Math.max(0, Number(percentInput?.value) || 0));
 
   if (nextActive && pct <= 0) {
-    showToast("Nhập số % giảm giá (1 - 99) trước khi bật event!");
+    showToast("Nhập số % giảm giá (1 - 100) trước khi bật event!");
     return;
   }
 
@@ -167,17 +183,144 @@ async function toggleSaleEvent() {
 
   saleEvent = nextState;
   renderSaleEventUI();
-  renderProducts(products);
-  renderAdminProducts();
+  refreshPricingViews();
   showToast(
     nextActive
       ? `Đã bật "${title}" giảm ${pct}% cho toàn bộ sản phẩm!`
-      : "Đã tắt Event Sale, tất cả sản phẩm trở về giá gốc!"
+      : "Đã tắt Event Sale, sản phẩm trở về giá gốc!"
   );
 }
 
 // ==========================================
-// 5. LẤY & HIỂN THỊ SẢN PHẨM TỪ SUPABASE
+// 5. MÃ ĐỔI QUÀ VIP (GIFT CODES)
+// ==========================================
+async function fetchGiftCodes() {
+  const { data, error } = await supabaseClient
+    .from("gift_codes")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (!error && data) {
+    giftCodes = data;
+    if (appliedVoucher) {
+      const matched = giftCodes.find(
+        (g) => g.code.toUpperCase() === appliedVoucher.code.toUpperCase() && g.is_active
+      );
+      if (matched) {
+        appliedVoucher = { code: matched.code, discount_percent: matched.discount_percent };
+      } else {
+        appliedVoucher = null;
+      }
+    }
+  }
+  renderGiftCodesAdmin();
+  renderVoucherUI();
+}
+
+function renderGiftCodesAdmin() {
+  const listEl = document.getElementById("gift-code-list");
+  if (!listEl) return;
+
+  if (giftCodes.length === 0) {
+    listEl.innerHTML = `<span style="font-size:0.84rem; color:var(--muted);">Chưa có mã đổi quà nào.</span>`;
+    return;
+  }
+
+  listEl.innerHTML = giftCodes
+    .map(
+      (g) => `
+      <div class="gift-code-chip ${g.is_active ? "" : "disabled"}">
+        <strong>${g.code}</strong>
+        <span>-${g.discount_percent}%</span>
+        <button type="button" class="btn btn-sm btn-edit" onclick="toggleGiftCode(${g.id}, ${!g.is_active})">
+          ${g.is_active ? "Tắt" : "Bật"}
+        </button>
+        <button type="button" class="btn btn-sm btn-delete" onclick="deleteGiftCode(${g.id})">✕</button>
+      </div>
+    `
+    )
+    .join("");
+}
+
+window.toggleGiftCode = async function (id, nextActive) {
+  const { error } = await supabaseClient
+    .from("gift_codes")
+    .update({ is_active: nextActive })
+    .eq("id", id);
+
+  if (error) {
+    showToast("Lỗi đổi trạng thái mã quà!");
+    return;
+  }
+
+  await fetchGiftCodes();
+  refreshPricingViews();
+};
+
+window.deleteGiftCode = async function (id) {
+  const { error } = await supabaseClient.from("gift_codes").delete().eq("id", id);
+  if (error) {
+    showToast("Lỗi xóa mã quà!");
+    return;
+  }
+  showToast("Đã xóa mã đổi quà!");
+  await fetchGiftCodes();
+  refreshPricingViews();
+};
+
+function renderVoucherUI() {
+  const msgEl = document.getElementById("voucher-message");
+  const clearBtn = document.getElementById("btn-clear-voucher");
+  const inputEl = document.getElementById("voucher-input");
+  if (!msgEl || !clearBtn || !inputEl) return;
+
+  if (appliedVoucher) {
+    inputEl.value = appliedVoucher.code;
+    msgEl.textContent = `🎟️ Đã áp dụng phiếu VIP "${appliedVoucher.code}" (-${appliedVoucher.discount_percent}%)`;
+    msgEl.className = "voucher-message valid";
+    clearBtn.classList.remove("hidden");
+  } else {
+    msgEl.textContent = "";
+    msgEl.className = "voucher-message";
+    clearBtn.classList.add("hidden");
+  }
+}
+
+async function applyVoucherCode() {
+  const inputEl = document.getElementById("voucher-input");
+  const msgEl = document.getElementById("voucher-message");
+  const rawCode = (inputEl?.value || "").trim().toUpperCase();
+
+  if (!rawCode) {
+    msgEl.textContent = "Vui lòng nhập mã đổi quà chữ & số.";
+    msgEl.className = "voucher-message invalid";
+    return;
+  }
+
+  const { data, error } = await supabaseClient
+    .from("gift_codes")
+    .select("*")
+    .ilike("code", rawCode)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (error || !data) {
+    appliedVoucher = null;
+    renderVoucherUI();
+    msgEl.textContent = "Mã đổi quà không tồn tại hoặc đã hết hiệu lực.";
+    msgEl.className = "voucher-message invalid";
+    refreshPricingViews();
+    return;
+  }
+
+  appliedVoucher = { code: data.code, discount_percent: data.discount_percent };
+  renderVoucherUI();
+  refreshPricingViews();
+  showToast(`Áp dụng mã VIP ${data.code} (-${data.discount_percent}%) thành công!`);
+}
+
+// ==========================================
+// 6. LẤY & HIỂN THỊ SẢN PHẨM TỪ SUPABASE
 // ==========================================
 async function fetchProducts() {
   const grid = document.getElementById("product-grid");
@@ -198,8 +341,22 @@ async function fetchProducts() {
     return prod && !prod.out_of_stock;
   });
   saveCart();
-  renderProducts(products);
+  refreshPricingViews();
+}
+
+function refreshPricingViews() {
+  const keyword = (document.getElementById("search-input")?.value || "").toLowerCase().trim();
+  const filtered = keyword
+    ? products.filter(
+        (p) =>
+          p.title.toLowerCase().includes(keyword) ||
+          (p.description && p.description.toLowerCase().includes(keyword))
+      )
+    : products;
+
+  renderProducts(filtered);
   renderAdminProducts();
+  updateCartUI();
 }
 
 function renderProducts(list) {
@@ -209,13 +366,13 @@ function renderProducts(list) {
     return;
   }
 
-  const salePct = getActiveSalePercent();
+  const discountPct = getEffectiveDiscountPercent();
 
   grid.innerHTML = list
     .map((p) => {
       const isSoldOut = Boolean(p.out_of_stock);
-      const hasSale = !isSoldOut && salePct > 0;
-      const finalPrice = getFinalPrice(p.price, salePct);
+      const finalPrice = getFinalPrice(p.price, discountPct);
+      const hasDiscount = !isSoldOut && (discountPct > 0 || finalPrice !== Number(p.price));
 
       return `
         <article class="product-card ${isSoldOut ? "is-sold-out" : ""}">
@@ -226,10 +383,10 @@ function renderProducts(list) {
             <div class="product-footer">
               <div class="price-box">
                 ${
-                  hasSale
-                    ? `<span class="price-original">${formatVND(p.price)}</span>
-                       <span class="price-sale">${formatVND(finalPrice)}</span>`
-                    : `<span class="product-price">${formatVND(p.price)}</span>`
+                  hasDiscount
+                    ? `<span class="price-original">${formatPrice(p.price)}</span>
+                       <span class="price-sale">${formatPrice(finalPrice)}</span>`
+                    : `<span class="product-price">${formatPrice(finalPrice)}</span>`
                 }
               </div>
               ${
@@ -246,7 +403,7 @@ function renderProducts(list) {
 }
 
 // ==========================================
-// 6. ADMIN PANEL: UPLOAD ẢNH, THÊM, SỬA, XÓA
+// 7. ADMIN PANEL: UPLOAD ẢNH, THÊM, SỬA, XÓA
 // ==========================================
 function renderAdminProducts() {
   const listEl = document.getElementById("admin-product-list");
@@ -257,13 +414,13 @@ function renderAdminProducts() {
     return;
   }
 
-  const salePct = getActiveSalePercent();
+  const discountPct = getEffectiveDiscountPercent();
 
   listEl.innerHTML = products
     .map((p) => {
       const isSoldOut = Boolean(p.out_of_stock);
-      const hasSale = !isSoldOut && salePct > 0;
-      const finalPrice = getFinalPrice(p.price, salePct);
+      const finalPrice = getFinalPrice(p.price, discountPct);
+      const hasDiscount = !isSoldOut && discountPct > 0;
 
       return `
         <div class="admin-item">
@@ -272,9 +429,9 @@ function renderAdminProducts() {
             <h4>${p.title}</h4>
             <span>
               ${
-                hasSale
-                  ? `${formatVND(finalPrice)} <span class="admin-sale-tag">-${salePct}%</span>`
-                  : formatVND(p.price)
+                hasDiscount
+                  ? `${formatPrice(finalPrice)} <span class="admin-sale-tag">-${discountPct}%</span>`
+                  : formatPrice(finalPrice)
               }
               ${isSoldOut ? `<span class="admin-stock-tag">Đã hết hàng</span>` : ""}
             </span>
@@ -360,7 +517,7 @@ window.deleteProduct = async function (id) {
 };
 
 // ==========================================
-// 7. LOGIC GIỎ HÀNG
+// 8. LOGIC GIỎ HÀNG
 // ==========================================
 function saveCart() {
   localStorage.setItem("prob_shop_cart", JSON.stringify(cart));
@@ -376,13 +533,16 @@ window.addToCart = function (productId) {
     return;
   }
 
-  const unitPrice = getFinalPrice(product.price, getActiveSalePercent());
   const existing = cart.find((item) => item.id === productId);
   if (existing) {
     existing.qty += 1;
-    existing.price = unitPrice;
   } else {
-    cart.push({ ...product, price: unitPrice, qty: 1 });
+    cart.push({
+      id: product.id,
+      title: product.title,
+      basePrice: Number(product.price) || 0,
+      qty: 1
+    });
   }
 
   saveCart();
@@ -400,6 +560,20 @@ window.changeQty = function (productId, delta) {
   saveCart();
 };
 
+function getCartComputedItems() {
+  const discountPct = getEffectiveDiscountPercent();
+  return cart.map((item) => {
+    const prod = products.find((p) => p.id === item.id);
+    const basePrice = prod ? Number(prod.price) || 0 : Number(item.basePrice ?? item.price) || 0;
+    const unitPrice = getFinalPrice(basePrice, discountPct);
+    return {
+      ...item,
+      unitPrice,
+      subTotal: unitPrice * item.qty
+    };
+  });
+}
+
 function updateCartUI() {
   const totalCount = cart.reduce((sum, item) => sum + item.qty, 0);
   document.getElementById("cart-count").textContent = totalCount;
@@ -409,36 +583,36 @@ function updateCartUI() {
 
   if (cart.length === 0) {
     cartItemsEl.innerHTML = `<p style="text-align:center; color: var(--muted); padding: 20px 0;">Giỏ hàng đang trống.</p>`;
-    cartTotalEl.textContent = "0đ";
+    cartTotalEl.textContent = "Free";
     return;
   }
 
-  let totalMoney = 0;
-  cartItemsEl.innerHTML = cart
-    .map((item) => {
-      const subTotal = item.price * item.qty;
-      totalMoney += subTotal;
-      return `
-        <div class="cart-item">
-          <div class="cart-item-info">
-            <h4>${item.title}</h4>
-            <span>${formatVND(item.price)} x ${item.qty} = <strong>${formatVND(subTotal)}</strong></span>
-          </div>
-          <div class="qty-controls">
-            <button type="button" class="qty-btn" onclick="changeQty(${item.id}, -1)">-</button>
-            <span>${item.qty}</span>
-            <button type="button" class="qty-btn" onclick="changeQty(${item.id}, 1)">+</button>
-          </div>
+  const computedItems = getCartComputedItems();
+  const totalMoney = computedItems.reduce((sum, item) => sum + item.subTotal, 0);
+
+  cartItemsEl.innerHTML = computedItems
+    .map(
+      (item) => `
+      <div class="cart-item">
+        <div class="cart-item-info">
+          <h4>${item.title}</h4>
+          <span>${formatPrice(item.unitPrice)} x ${item.qty} = <strong>${formatPrice(item.subTotal)}</strong></span>
         </div>
-      `;
-    })
+        <div class="qty-controls">
+          <button type="button" class="qty-btn" onclick="changeQty(${item.id}, -1)">-</button>
+          <span>${item.qty}</span>
+          <button type="button" class="qty-btn" onclick="changeQty(${item.id}, 1)">+</button>
+        </div>
+      </div>
+    `
+    )
     .join("");
 
-  cartTotalEl.textContent = formatVND(totalMoney);
+  cartTotalEl.textContent = formatPrice(totalMoney);
 }
 
 // ==========================================
-// 8. GỬI HÓA ĐƠN VỀ DISCORD WEBHOOK
+// 9. GỬI HÓA ĐƠN VỀ DISCORD WEBHOOK
 // ==========================================
 async function sendOrderToDiscord(orderData) {
   if (!CONFIG.DISCORD_WEBHOOK_URL || CONFIG.DISCORD_WEBHOOK_URL.includes("YOUR_WEBHOOK")) {
@@ -447,8 +621,22 @@ async function sendOrderToDiscord(orderData) {
   }
 
   const itemLines = orderData.items
-    .map((i) => `• **${i.title}** x${i.qty} — ${formatVND(i.price * i.qty)}`)
+    .map((i) => `• **${i.title}** x${i.qty} — ${formatPrice(i.subTotal)}`)
     .join("\n");
+
+  const fields = [
+    { name: "👤 Người đặt", value: `**${orderData.buyerName}**`, inline: true },
+    { name: "💰 Tổng tiền", value: `**${formatPrice(orderData.total)}**`, inline: true }
+  ];
+
+  if (orderData.voucherCode) {
+    fields.push({ name: "🎟️ Mã VIP", value: `**${orderData.voucherCode}**`, inline: true });
+  }
+
+  fields.push(
+    { name: "🛒 Danh sách sản phẩm", value: itemLines },
+    { name: "📝 Ghi chú", value: orderData.note || "Không có" }
+  );
 
   const payload = {
     username: "Prob Shop",
@@ -456,12 +644,7 @@ async function sendOrderToDiscord(orderData) {
       {
         title: "Bạn có đơn hàng mới Từ Prob Shop",
         color: 2450411,
-        fields: [
-          { name: "👤 Người đặt", value: `**${orderData.buyerName}**`, inline: true },
-          { name: "💰 Tổng tiền", value: `**${formatVND(orderData.total)}**`, inline: true },
-          { name: "🛒 Danh sách sản phẩm", value: itemLines },
-          { name: "📝 Ghi chú", value: orderData.note || "Không có" }
-        ],
+        fields,
         timestamp: new Date().toISOString()
       }
     ]
@@ -479,11 +662,12 @@ async function sendOrderToDiscord(orderData) {
 }
 
 // ==========================================
-// 9. SỰ KIỆN DOM & HOTKEY CTRL + SHIFT + U
+// 10. SỰ KIỆN DOM & HOTKEY CTRL + SHIFT + U
 // ==========================================
 document.addEventListener("DOMContentLoaded", async () => {
   initTheme();
   await fetchSaleEvent();
+  await fetchGiftCodes();
   await fetchProducts();
   updateCartUI();
 
@@ -519,6 +703,57 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (toggleSaleBtn) {
     toggleSaleBtn.addEventListener("click", toggleSaleEvent);
   }
+
+  document.getElementById("gift-code-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const codeInput = document.getElementById("gift-code-text");
+    const pctInput = document.getElementById("gift-code-percent");
+    const addBtn = document.getElementById("btn-add-gift-code");
+
+    const code = codeInput.value.trim().toUpperCase();
+    const discountPercent = Math.min(100, Math.max(1, Number(pctInput.value) || 0));
+
+    if (!code || discountPercent < 1) {
+      showToast("Nhập mã chữ & số và % giảm (1 - 100)!");
+      return;
+    }
+
+    addBtn.disabled = true;
+    try {
+      const { error } = await supabaseClient
+        .from("gift_codes")
+        .upsert(
+          [{ code, discount_percent: discountPercent, is_active: true }],
+          { onConflict: "code" }
+        );
+      if (error) throw error;
+
+      codeInput.value = "";
+      pctInput.value = "";
+      showToast(`Đã lưu mã VIP ${code} (-${discountPercent}%)!`);
+      await fetchGiftCodes();
+    } catch (err) {
+      console.error("Lỗi lưu mã VIP:", err);
+      showToast("Không lưu được mã đổi quà! Kiểm tra bảng gift_codes.");
+    } finally {
+      addBtn.disabled = false;
+    }
+  });
+
+  document.getElementById("btn-apply-voucher").addEventListener("click", applyVoucherCode);
+  document.getElementById("voucher-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      applyVoucherCode();
+    }
+  });
+
+  document.getElementById("btn-clear-voucher").addEventListener("click", () => {
+    appliedVoucher = null;
+    document.getElementById("voucher-input").value = "";
+    renderVoucherUI();
+    refreshPricingViews();
+  });
 
   document.getElementById("prod-file").addEventListener("change", (e) => {
     const file = e.target.files[0];
@@ -583,14 +818,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  document.getElementById("search-input").addEventListener("input", (e) => {
-    const keyword = e.target.value.toLowerCase().trim();
-    const filtered = products.filter(
-      (p) =>
-        p.title.toLowerCase().includes(keyword) ||
-        (p.description && p.description.toLowerCase().includes(keyword))
-    );
-    renderProducts(filtered);
+  document.getElementById("search-input").addEventListener("input", () => {
+    refreshPricingViews();
   });
 
   document.getElementById("btn-open-cart").onclick = () =>
@@ -607,11 +836,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     submitBtn.disabled = true;
     submitBtn.textContent = "Đang gửi hóa đơn...";
 
-    const total = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+    const computedItems = getCartComputedItems();
+    const total = computedItems.reduce((sum, item) => sum + item.subTotal, 0);
     const orderData = {
       buyerName: document.getElementById("buyer-name").value.trim(),
       note: document.getElementById("buyer-note").value.trim(),
-      items: [...cart],
+      voucherCode: appliedVoucher ? `${appliedVoucher.code} (-${appliedVoucher.discount_percent}%)` : "",
+      items: computedItems,
       total
     };
 
@@ -619,12 +850,15 @@ document.addEventListener("DOMContentLoaded", async () => {
       await sendOrderToDiscord(orderData);
 
       cart = [];
+      appliedVoucher = null;
+      document.getElementById("voucher-input").value = "";
+      renderVoucherUI();
       saveCart();
       e.target.reset();
       document.getElementById("cart-modal").classList.add("hidden");
 
       document.getElementById("success-message").innerHTML =
-        `Hóa đơn của <strong>${orderData.buyerName}</strong> (<strong>${formatVND(total)}</strong>) đã được ghi nhận. Khi nào bọn mình gặp nhau thì nhận nhé!`;
+        `Hóa đơn của <strong>${orderData.buyerName}</strong> (<strong>${formatPrice(total)}</strong>) đã được ghi nhận. Khi nào bọn mình gặp nhau thì nhận nhé!`;
       document.getElementById("success-modal").classList.remove("hidden");
     } catch (err) {
       console.error("Lỗi gửi hóa đơn Discord:", err);

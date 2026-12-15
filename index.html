@@ -51,9 +51,19 @@
       <div class="modal-body">
         <div id="cart-items" class="cart-items"></div>
 
+        <!-- Nhập mã đổi quà VIP -->
+        <div class="voucher-box">
+          <div class="voucher-row">
+            <input type="text" id="voucher-input" placeholder="Nhập mã đổi quà VIP (VD: VIP50)" autocomplete="off" />
+            <button type="button" id="btn-apply-voucher" class="btn btn-outline">Áp dụng</button>
+            <button type="button" id="btn-clear-voucher" class="btn btn-sm btn-delete hidden">Gỡ</button>
+          </div>
+          <p id="voucher-message" class="voucher-message"></p>
+        </div>
+
         <div class="cart-summary">
           <span>Tổng cộng:</span>
-          <strong id="cart-total">0đ</strong>
+          <strong id="cart-total">Free</strong>
         </div>
 
         <form id="checkout-form" class="checkout-form">
@@ -108,9 +118,22 @@
           </div>
           <div class="sale-event-controls">
             <input type="text" id="event-title" placeholder="Tên event (VD: Flash Sale)" />
-            <input type="number" id="event-percent" placeholder="% giảm" min="1" max="99" step="1" />
+            <input type="number" id="event-percent" placeholder="% giảm" min="1" max="100" step="1" />
             <button type="button" id="btn-toggle-sale-event" class="btn btn-primary">Bật Event Sale</button>
           </div>
+        </div>
+
+        <!-- Khu Quản lý Mã đổi quà VIP -->
+        <div class="gift-code-panel">
+          <div class="gift-code-header">
+            <strong>🎟️ Quản Lý Mã Đổi Quà VIP</strong>
+          </div>
+          <form id="gift-code-form" class="gift-code-form">
+            <input type="text" id="gift-code-text" placeholder="Mã chữ & số (VD: VIP50)" required autocomplete="off" />
+            <input type="number" id="gift-code-percent" placeholder="% giảm" min="1" max="100" step="1" required />
+            <button type="submit" id="btn-add-gift-code" class="btn btn-primary">Thêm mã</button>
+          </form>
+          <div id="gift-code-list" class="gift-code-list"></div>
         </div>
 
         <div class="admin-layout">
