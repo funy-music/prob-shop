@@ -21,12 +21,22 @@ let cart = JSON.parse(localStorage.getItem("binh_an_shop_cart")) || [];
 let giftCodes = [];
 let appliedVoucher = null; // { code, discount_percent }
 let currentEditingProduct = null;
+let toastTimer = null;
 let saleEvent = {
   id: 1,
   title: "Binh An Shop Sale",
   discount_percent: 0,
   is_active: false
 };
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 const formatPrice = (amount) => {
   const num = Math.max(0, Math.round(Number(amount) || 0));
@@ -57,9 +67,11 @@ const getFinalPrice = (price, discountPercent = getEffectiveDiscountPercent()) =
 
 function showToast(message) {
   const toast = document.getElementById("toast");
+  if (!toast) return;
   toast.textContent = message;
   toast.classList.remove("hidden");
-  setTimeout(() => toast.classList.add("hidden"), 3000);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.add("hidden"), 3000);
 }
 
 // ==========================================
@@ -142,7 +154,7 @@ function renderSaleEventUI() {
         mainEl.prepend(banner);
       }
       banner.innerHTML = `
-        <span>🔥 <strong>${saleEvent.title || "Event Sale"}</strong>: Giảm ngay <strong>${activePct}%</strong> toàn bộ sản phẩm!</span>
+        <span>🔥 <strong>${escapeHtml(saleEvent.title || "Event Sale")}</strong>: Giảm ngay <strong>${activePct}%</strong> toàn bộ sản phẩm!</span>
       `;
     } else if (banner) {
       banner.remove();
@@ -230,12 +242,12 @@ function renderGiftCodesAdmin() {
     .map(
       (g) => `
       <div class="gift-code-chip ${g.is_active ? "" : "disabled"}">
-        <strong>${g.code}</strong>
-        <span>-${g.discount_percent}%</span>
-        <button type="button" class="btn btn-sm btn-edit" onclick="toggleGiftCode(${g.id}, ${!g.is_active})">
+        <strong>${escapeHtml(g.code)}</strong>
+        <span>-${Number(g.discount_percent) || 0}%</span>
+        <button type="button" class="btn btn-sm btn-edit" onclick="toggleGiftCode(${Number(g.id)}, ${!g.is_active})">
           ${g.is_active ? "Tắt" : "Bật"}
         </button>
-        <button type="button" class="btn btn-sm btn-delete" onclick="deleteGiftCode(${g.id})">✕</button>
+        <button type="button" class="btn btn-sm btn-delete" onclick="deleteGiftCode(${Number(g.id)})">✕</button>
       </div>
     `
     )
@@ -373,13 +385,16 @@ function renderProducts(list) {
       const isSoldOut = Boolean(p.out_of_stock);
       const finalPrice = getFinalPrice(p.price, discountPct);
       const hasDiscount = !isSoldOut && (discountPct > 0 || finalPrice !== Number(p.price));
+      const safeTitle = escapeHtml(p.title);
+      const safeDesc = escapeHtml(p.description || "");
+      const safeImg = escapeHtml(p.image_url || "https://placehold.co/400x300?text=Binh+An+Shop");
 
       return `
         <article class="product-card ${isSoldOut ? "is-sold-out" : ""}">
-          <img src="${p.image_url || "https://placehold.co/400x300?text=Binh+An+Shop"}" alt="${p.title}" class="product-img" onerror="this.src='https://placehold.co/400x300?text=No+Image'" />
+          <img src="${safeImg}" alt="${safeTitle}" class="product-img" onerror="this.src='https://placehold.co/400x300?text=No+Image'" />
           <div class="product-body">
-            <h3 class="product-title">${p.title}</h3>
-            <p class="product-desc">${p.description || ""}</p>
+            <h3 class="product-title">${safeTitle}</h3>
+            <p class="product-desc">${safeDesc}</p>
             <div class="product-footer">
               <div class="price-box">
                 ${
@@ -392,7 +407,7 @@ function renderProducts(list) {
               ${
                 isSoldOut
                   ? `<span class="sold-out-label">Đã hết hàng</span>`
-                  : `<button type="button" class="btn btn-primary" onclick="addToCart(${p.id})">+ Thêm</button>`
+                  : `<button type="button" class="btn btn-primary" onclick="addToCart(${Number(p.id)})">+ Thêm</button>`
               }
             </div>
           </div>
@@ -421,12 +436,14 @@ function renderAdminProducts() {
       const isSoldOut = Boolean(p.out_of_stock);
       const finalPrice = getFinalPrice(p.price, discountPct);
       const hasDiscount = !isSoldOut && discountPct > 0;
+      const safeTitle = escapeHtml(p.title);
+      const safeImg = escapeHtml(p.image_url || "https://placehold.co/100x100?text=No+Img");
 
       return `
         <div class="admin-item">
-          <img src="${p.image_url || "https://placehold.co/100x100?text=No+Img"}" alt="${p.title}" />
+          <img src="${safeImg}" alt="${safeTitle}" />
           <div class="admin-item-info">
-            <h4>${p.title}</h4>
+            <h4>${safeTitle}</h4>
             <span>
               ${
                 hasDiscount
@@ -437,8 +454,8 @@ function renderAdminProducts() {
             </span>
           </div>
           <div class="admin-item-actions">
-            <button type="button" class="btn btn-sm btn-edit" onclick="startEditProduct(${p.id})">Sửa</button>
-            <button type="button" class="btn btn-sm btn-delete" onclick="deleteProduct(${p.id})">Xóa</button>
+            <button type="button" class="btn btn-sm btn-edit" onclick="startEditProduct(${Number(p.id)})">Sửa</button>
+            <button type="button" class="btn btn-sm btn-delete" onclick="deleteProduct(${Number(p.id)})">Xóa</button>
           </div>
         </div>
       `;
@@ -447,7 +464,8 @@ function renderAdminProducts() {
 }
 
 async function uploadImageToSupabase(file) {
-  const fileExt = file.name.split(".").pop();
+  const rawExt = file.name.includes(".") ? file.name.split(".").pop() : "jpg";
+  const fileExt = rawExt.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
   const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
 
   const { error: uploadError } = await supabaseClient.storage
@@ -595,13 +613,13 @@ function updateCartUI() {
       (item) => `
       <div class="cart-item">
         <div class="cart-item-info">
-          <h4>${item.title}</h4>
+          <h4>${escapeHtml(item.title)}</h4>
           <span>${formatPrice(item.unitPrice)} x ${item.qty} = <strong>${formatPrice(item.subTotal)}</strong></span>
         </div>
         <div class="qty-controls">
-          <button type="button" class="qty-btn" onclick="changeQty(${item.id}, -1)">-</button>
+          <button type="button" class="qty-btn" onclick="changeQty(${Number(item.id)}, -1)">-</button>
           <span>${item.qty}</span>
-          <button type="button" class="qty-btn" onclick="changeQty(${item.id}, 1)">+</button>
+          <button type="button" class="qty-btn" onclick="changeQty(${Number(item.id)}, 1)">+</button>
         </div>
       </div>
     `
@@ -858,7 +876,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.getElementById("cart-modal").classList.add("hidden");
 
       document.getElementById("success-message").innerHTML =
-        `Hóa đơn của <strong>${orderData.buyerName}</strong> (<strong>${formatPrice(total)}</strong>) đã được ghi nhận. Khi nào bọn mình gặp nhau thì nhận nhé!`;
+        `Hóa đơn của <strong>${escapeHtml(orderData.buyerName)}</strong> (<strong>${formatPrice(total)}</strong>) đã được ghi nhận. Khi nào bọn mình gặp nhau thì nhận nhé!`;
       document.getElementById("success-modal").classList.remove("hidden");
     } catch (err) {
       console.error("Lỗi gửi hóa đơn Discord:", err);

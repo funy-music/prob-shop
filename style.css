@@ -725,7 +725,35 @@ textarea:focus {
 }
 
 @media (max-width: 720px) {
+  .header-inner {
+    flex-wrap: wrap;
+    padding: 10px 0;
+  }
+
+  .search-box {
+    order: 3;
+    flex: 1 0 100%;
+    max-width: none;
+  }
+
+  .header-actions {
+    margin-left: auto;
+  }
+
   .admin-layout {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 420px) {
+  .brand-name {
+    font-size: 1.05rem;
+  }
+
+  .btn-theme,
+  .btn-cart {
+    padding: 7px 10px;
+    font-size: 0.82rem;
+  }
+}
+
